@@ -1,6 +1,6 @@
 # VerBose-Lang Tutorial
 
-A fast, minimal guide to **VerBose-Lang** (`v0.6.1`) for developers and AI agents.
+A fast, minimal guide to **VerBose-Lang** (`v0.7.0`) for developers and AI agents.
 
 VerBose-Lang is a **brace-free**, **case-sensitive**, Visual Basic–inspired systems language compiled directly to LLVM IR (zero GC, native C ABI, 100% self-hosted).
 
@@ -81,6 +81,21 @@ Static calls As Integer = 0
   - On integers: `And` / `Or` / `Xor` / `Not` / `Shl` / `Shr` are **bitwise** (`Shr` is logical right shift).
 - **Precedence tip**: `Not`, `And`, `Or`, `Xor` bind looser than comparisons — parenthesize bitwise ops inside comparisons, e.g. `(flags And 4) = 4`, and compound conditions, e.g. `(x > 0) And (y > 0)`.
 - **No implicit int/float mixing** in binary ops: write `1.0 + d` instead of `1 + d`.
+- **Operator Overloading over `Structure`**: Define `[Public | Private] Operator <op>(params) As RetType ... End Operator` for binary (`+`, `-`, `*`, `/`, `Mod`, `&`, `=`, `<>`, `<`, `>`, `<=`, `>=`, `And`, `Or`, `Xor`, `Shl`, `Shr`) and unary (`-`, `Not`) operators where at least one parameter is a `Structure` (supports mixed struct/scalar overloads and contextual numeric literals like `v * 2.0`):
+
+```vb
+Public Operator +(a, b As Vec3) As Vec3
+  Return Vec3(a.x + b.x, a.y + b.y, a.z + b.z)
+End Operator
+
+Public Operator *(v As Vec3, s As Single) As Vec3
+  Return Vec3(v.x * s, v.y * s, v.z * s)
+End Operator
+
+Public Operator -(v As Vec3) As Vec3
+  Return Vec3(-v.x, -v.y, -v.z)
+End Operator
+```
 
 ---
 
@@ -107,7 +122,7 @@ HeapFree(msg)
 
 ## 4. Control Flow & Pattern Matching
 
-No `ElseIf`, `Break`, or `Continue` keywords — use `Match With` for multi-branch conditions and `Return`, flags, or `Label`/`GoTo` for loop exits.
+No `ElseIf` — use `Match With` for multi-branch conditions. `Break` and `Continue` exit or advance the innermost `While` or `For` loop (`Continue` increments `For` counters properly).
 
 ```vb
 ' If / Else
