@@ -447,7 +447,8 @@ All modules are pure VerBose, zero-GC, and Arena-backed:
 ## 13. Quick Gotchas Checklist (for Devs & Agents)
 
 1. **Case-sensitive keywords**: Write `Dim`, `Integer`, `End If`, `True`, `False` — not lowercase.
-2. **No `ByVal` keyword**: Pass-by-value is the default; `ByVal` is a parse error.
+2. **Strict stack-frame limit (`--max-stack`)**: `Dim` locals live strictly on the stack (never silently spilled to `malloc`); exceeding **`64 KB`** per function on hosted targets (or **`4 KB`** on `arm-m`) is a hard compile error — use `HeapAlloc`, `ArenaAlloc`, or `Static` for large buffers.
+3. **No `ByVal` keyword**: Pass-by-value is the default; `ByVal` is a parse error.
 3. **`ByRef` on both sides**: Both callee (`Sub F(ByRef x As Integer)`) and caller (`F(ByRef v)`) require `ByRef` (including `Arena*` builtins!).
 4. **`Do` is mandatory** on both `While cond Do` and `For i = a To b Do`.
 5. **No `{}` or `[]`**: Use `()` for array types, indexing, literals, and `With ( ... )`.
