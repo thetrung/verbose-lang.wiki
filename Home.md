@@ -1,10 +1,10 @@
 # VerBose-Lang Wiki
 
-Welcome to the **VerBose-Lang** (`v0.7.0`) Wiki — documentation and quick-start guides for developers and AI agents.
+Welcome to the **VerBose-Lang** (`v0.7.1`) Wiki — documentation and quick-start guides for developers and AI agents.
 
 ## Start Here
 
-- **[Tutorial](Tutorial)** — Minimal, complete guide to VerBose-Lang syntax, types, `Break`/`Continue`, `Structure` `Operator` overloading, `Match`, `With`, `Arena`/`Heap`, raw pointers/MMIO, C FFI, `Async`/`Await`, `Test`/`Assert`, `std/`, and gotchas.
+- **[Tutorial](Tutorial)** — Minimal, complete guide to VerBose-Lang syntax, types, primitive casts (`Single(x)`/`Integer(x)`), `Break`/`Continue`, `Structure` `Operator` overloading, `Match`, `With`, `Arena`/`Heap`, raw pointers/MMIO, C FFI, `Async`/`Await`, `Test`/`Assert`, `std/`, and gotchas.
 
 ## Repository Docs
 

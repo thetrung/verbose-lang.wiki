@@ -1,6 +1,6 @@
 # VerBose-Lang Tutorial
 
-A fast, minimal guide to **VerBose-Lang** (`v0.7.0`) for developers and AI agents.
+A fast, minimal guide to **VerBose-Lang** (`v0.7.1`) for developers and AI agents.
 
 VerBose-Lang is a **brace-free**, **case-sensitive**, Visual Basic–inspired systems language compiled directly to LLVM IR (zero GC, native C ABI, 100% self-hosted).
 
@@ -56,6 +56,19 @@ End Function
 | `Task` / `Task(T)` | Async handle (`Sub` / `Function`) | `null` (`0`) |
 | `Nothing` | `void` | — |
 
+### Built-in Type Conversions
+
+Explicit scalar & pointer casts use the type keyword as a function call: `Byte(x)`, `Short(x)`, `Integer(x)`, `Long(x)`, `Single(x)`, `Double(x)`, `Boolean(x)`, `Pointer(x)`, `String(x)`:
+
+```vb
+Dim w As Integer = 1280, h As Integer = 720
+Dim aspect As Single = Single(w) / Single(h)    ' 1.777778
+Dim px As Integer = Integer(aspect * 100.0)     ' 177
+Dim r As Byte = Byte(255.0)                     ' safe 0xFF byte (via i32 -> trunc i8)
+Dim ok As Boolean = Boolean(px)                 ' True (non-zero)
+Dim addr As Long = Long(AddressOf(w))
+```
+
 ### Declarations (`Dim` & `Static`)
 
 All `Dim` variables are automatically zero-initialized if no initializer is given. Declarations can be grouped:
@@ -107,7 +120,7 @@ End Operator
 ' Concatenation: & (supports multiline) or + on String/Pointer/Byte()
 ' Literal & literal folds at compile time; runtime concat allocates on heap (HeapFree when done)
 Dim banner As String = "VerBose " &
-  "v0.7.0"
+  "v0.7.1"
 
 Dim name As String = "world"
 Dim n As Integer = 3
