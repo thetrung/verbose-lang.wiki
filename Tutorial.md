@@ -107,7 +107,7 @@ End Operator
 ' Concatenation: & (supports multiline) or + on String/Pointer/Byte()
 ' Literal & literal folds at compile time; runtime concat allocates on heap (HeapFree when done)
 Dim banner As String = "VerBose " &
-  "v0.6.1"
+  "v0.7.0"
 
 Dim name As String = "world"
 Dim n As Integer = 3
