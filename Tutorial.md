@@ -441,6 +441,7 @@ All modules are pure VerBose, zero-GC, and Arena-backed:
 - **`std/math.vb`** (zero `-lm`): `MATH_PI`, `MATH_TAU`, `MATH_E`, `MATH_HALF_PI`, `MATH_EPS`; `MathAbsI/L/D`, `MathMinI/L/D`, `MathMaxI/L/D`, `MathClampI/L/D`, `MathSignI`, `MathGcd`, `MathLcm`, `MathPowI`, `MathIsqrt`, `MathFloor`, `MathCeil`, `MathRound`, `MathSqrt`, `MathSin`, `MathCos`, `MathTan`, `MathExp`, `MathLn`, `MathPow`, `MathLerp`, `MathNearlyEq`, `MathDegToRad`, `MathRadToDeg`.
 - **`std/collections.vb`**: `IntVec` (`IntVecNew/Push/Pop/Get/Set/Clear/Contains/Sort`), `PtrVec` (`PtrVecNew/Push/Pop/Get/Set/Clear`), `IntRing` (`IntRingNew/Push/Pop/Len/IsEmpty/IsFull`), `IntMap` (`IntMapNew/Put/Get/Has/Remove/Len`).
 - **`std/io.vb`**: `IoBuf`, `IoReadFile`, `IoWriteFile`, `IoWriteText`, `IoAppendText`, `IoFileExists`, `IoFileSize`, `IoRemoveFile`, `IoPrint`, `IoPrintLn`, `IoReadLine`.
+- **`std/span.vb`** (zero libc): `ByteSpan`, `IntSpan`, `LongSpan`, `SingleSpan`, `PtrSpan` (`*SpanFrom`, `*SpanInBounds`, `*SpanGet`, `*SpanSet`, `*SpanAt`, `*SpanSub`) for explicit length-carried bounds-checked views over `HeapAlloc`/`ArenaAlloc`/`Static` buffers.
 
 ---
 
@@ -448,6 +449,7 @@ All modules are pure VerBose, zero-GC, and Arena-backed:
 
 1. **Case-sensitive keywords**: Write `Dim`, `Integer`, `End If`, `True`, `False` — not lowercase.
 2. **Strict stack-frame limit (`--max-stack`)**: `Dim` locals live strictly on the stack (never silently spilled to `malloc`); exceeding **`64 KB`** per function on hosted targets (or **`4 KB`** on `arm-m`) is a hard compile error — use `HeapAlloc`, `ArenaAlloc`, or `Static` for large buffers.
+3. **Array bounds safety (`--bounds-check` & `std/span.vb`)**: Constant OOB indices on fixed arrays (`a(-1)`, `a(N)`) are always compile-time errors; runtime bounds checks on fixed arrays are explicit opt-in via `--bounds-check` (zero hidden overhead by default); use `std/span.vb` for checked views over heap/arena memory.
 3. **No `ByVal` keyword**: Pass-by-value is the default; `ByVal` is a parse error.
 3. **`ByRef` on both sides**: Both callee (`Sub F(ByRef x As Integer)`) and caller (`F(ByRef v)`) require `ByRef` (including `Arena*` builtins!).
 4. **`Do` is mandatory** on both `While cond Do` and `For i = a To b Do`.
