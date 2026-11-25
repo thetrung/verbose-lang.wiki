@@ -304,6 +304,23 @@ End Function
 
 Indexing a `Pointer` or `String` reads/writes `Byte` values (`s(0)`).
 
+### Explicit Bounds-Checked Spans (`std/span.vb`)
+
+Constant out-of-bounds indices on fixed arrays (`fixed(-1)`, `fixed(4)`) are always compile-time errors. For dynamic runtime checks on fixed arrays, pass `--bounds-check` explicitly; for checked length-carried views over `HeapAlloc`, `ArenaAlloc`, or `Static` buffers (zero libc, bare-metal safe), use `std/span.vb`:
+
+```vb
+Include "std/span.vb"
+
+Dim buf() As Integer = HeapAlloc(Integer, 4)
+Dim sp As IntSpan = IntSpanFrom(buf, 4)
+Assert IntSpanSet(sp, 0, 10) And IntSpanSet(sp, 1, 20)
+Dim subSp As IntSpan = IntSpanSub(sp, 1, 2)
+Dim val As Integer = 0
+Assert IntSpanGet(subSp, 0, ByRef val) And (val = 20)
+Assert Not IntSpanGet(subSp, 9, ByRef val)   ' OOB returns False cleanly
+HeapFree(buf)
+```
+
 ---
 
 ## 8. Memory Management (`Arena`, `Heap`, Raw Pointers & MMIO)
@@ -450,12 +467,12 @@ All modules are pure VerBose, zero-GC, and Arena-backed:
 1. **Case-sensitive keywords**: Write `Dim`, `Integer`, `End If`, `True`, `False` — not lowercase.
 2. **Strict stack-frame limit (`--max-stack`)**: `Dim` locals live strictly on the stack (never silently spilled to `malloc`); exceeding **`64 KB`** per function on hosted targets (or **`4 KB`** on `arm-m`) is a hard compile error — use `HeapAlloc`, `ArenaAlloc`, or `Static` for large buffers.
 3. **Array bounds safety (`--bounds-check` & `std/span.vb`)**: Constant OOB indices on fixed arrays (`a(-1)`, `a(N)`) are always compile-time errors; runtime bounds checks on fixed arrays are explicit opt-in via `--bounds-check` (zero hidden overhead by default); use `std/span.vb` for checked views over heap/arena memory.
-3. **No `ByVal` keyword**: Pass-by-value is the default; `ByVal` is a parse error.
-3. **`ByRef` on both sides**: Both callee (`Sub F(ByRef x As Integer)`) and caller (`F(ByRef v)`) require `ByRef` (including `Arena*` builtins!).
-4. **`Do` is mandatory** on both `While cond Do` and `For i = a To b Do`.
-5. **No `{}` or `[]`**: Use `()` for array types, indexing, literals, and `With ( ... )`.
-6. **String equality**: Never use `s1 = s2` for text equality (that compares pointers); use `StrEq(s1, s2)` or `Match s With`.
-7. **Memory ownership**: Runtime `&`/`+` string concat and `$"..."` interpolation allocate via `calloc` — prefer `std/strings.vb` + `Arena` in hot loops, or call `HeapFree`.
-8. **No `ElseIf` / `Break` / `Continue`**: Use `Match With` instead of `ElseIf`, and `Return`, flags, or `Label`/`GoTo` for loop exits.
-9. **Explicit `Enum` values**: Every `Enum` member must specify `= <int>` (no auto-numbering).
-10. **Strict numeric ops**: Don't mix `Integer` and `Double` in one expression (`1 + 2.0` fails type-checking; use `1.0 + 2.0`).
+4. **No `ByVal` keyword**: Pass-by-value is the default; `ByVal` is a parse error.
+5. **`ByRef` on both sides**: Both callee (`Sub F(ByRef x As Integer)`) and caller (`F(ByRef v)`) require `ByRef` (including `Arena*` builtins!).
+6. **`Do` is mandatory** on both `While cond Do` and `For i = a To b Do`.
+7. **No `{}` or `[]`**: Use `()` for array types, indexing, literals, and `With ( ... )`.
+8. **String equality**: Never use `s1 = s2` for text equality (that compares pointers); use `StrEq(s1, s2)` or `Match s With`.
+9. **Memory ownership**: Runtime `&`/`+` string concat and `$"..."` interpolation allocate via `calloc` — prefer `std/strings.vb` + `Arena` in hot loops, or call `HeapFree`.
+10. **No `ElseIf`**: Use `Match With` as an `ElseIf` ladder (`Break` and `Continue` are supported inside `While` and `For` loops).
+11. **Explicit `Enum` values**: Every `Enum` member must specify `= <int>` (no auto-numbering).
+12. **Strict numeric ops**: Don't mix `Integer` and `Double` in one expression (`1 + 2.0` fails type-checking; use explicit casts like `Double(1) + 2.0` or `Single(i)`).
