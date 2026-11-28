@@ -1,6 +1,6 @@
 # VerBose-Lang Tutorial
 
-A fast, minimal guide to **VerBose-Lang** (`v0.7.1`) for developers and AI agents.
+A fast, minimal guide to **VerBose-Lang** (`v0.11.0`) for developers and AI agents.
 
 VerBose-Lang is a **brace-free**, **case-sensitive**, Visual Basic–inspired systems language compiled directly to LLVM IR (zero GC, native C ABI, 100% self-hosted).
 
@@ -26,6 +26,7 @@ Run directly (type-checks, emits LLVM IR, compiles via `clang -O2`, and executes
 ./verbose test my_tests.vb                # run Test/Assert blocks
 ./verbose --ast hello.vb                  # inspect AST
 ./verbose --ir --emit-only hello.vb       # inspect LLVM IR
+./verbose -g hello.vb                     # emit DWARF debug info (clang -O0 -g) for GDB/LLDB
 ./verbose --target arm-m -c hello.vb      # cross-compile object file
 ```
 
@@ -52,6 +53,7 @@ End Function
 | `Single` / `Double` | IEEE `float` / `double` | `0.0` |
 | `Boolean` | `i1` (`True` / `False`) | `False` |
 | `Pointer` / `String` | Opaque `ptr` (`String` is an alias for `Pointer`) | `null` (`0`) |
+| `FuncPtr(params) As Ret` / `SubPtr(params)` | Typed function pointer (opaque, C ABI) | `0` (null) |
 | `Arena` | 24-byte bump allocator struct | empty |
 | `Task` / `Task(T)` | Async handle (`Sub` / `Function`) | `null` (`0`) |
 | `Nothing` | `void` | — |
@@ -81,6 +83,15 @@ Dim a, b, c As Integer = 0            ' shared type & initializer
 Dim x = 1, y = 2, z As Integer        ' per-var initializers (z = 0)
 Dim id As Integer, ok As Boolean = True
 
+' Integer literals: decimal, hex; values > 2^31 - 1 are automatically Long
+Dim big As Long = 9223372036854775807
+Dim hexBig As Long = 0x1FFFFFFFFF
+
+' Float literals: scientific notation
+Dim e10 As Double = 1.0e-4
+Dim e5 As Double = 1e5
+Dim maxD As Double = 1.7976931348623157e308
+
 ' Persistent function-local or module-level Static (constant initializer only)
 Static calls As Integer = 0
 ```
@@ -89,12 +100,13 @@ Static calls As Integer = 0
 
 - **Arithmetic**: `+`, `-`, `*`, `/`, `Mod`, unary `-x`
 - **Comparison**: `=`, `<>`, `<`, `>`, `<=`, `>=`
+  - **IEEE-754 float `<>`** uses `fcmp une`, so `NaN <> NaN` is `True` (a handy NaN check); `NaN = NaN` is `False`.
 - **Logic / Bitwise**: `And`, `Or`, `Xor`, `Not`, `Shl`, `Shr`
   - On `Boolean`: `And` / `Or` **short-circuit**.
   - On integers: `And` / `Or` / `Xor` / `Not` / `Shl` / `Shr` are **bitwise** (`Shr` is logical right shift).
 - **Precedence tip**: `Not`, `And`, `Or`, `Xor` bind looser than comparisons — parenthesize bitwise ops inside comparisons, e.g. `(flags And 4) = 4`, and compound conditions, e.g. `(x > 0) And (y > 0)`.
 - **No implicit int/float mixing** in binary ops: write `1.0 + d` instead of `1 + d`.
-- **Operator Overloading over `Structure`**: Define `[Public | Private] Operator <op>(params) As RetType ... End Operator` for binary (`+`, `-`, `*`, `/`, `Mod`, `&`, `=`, `<>`, `<`, `>`, `<=`, `>=`, `And`, `Or`, `Xor`, `Shl`, `Shr`) and unary (`-`, `Not`) operators where at least one parameter is a `Structure` (supports mixed struct/scalar overloads and contextual numeric literals like `v * 2.0`):
+- **Operator Overloading over `Structure`/`Union`**: Define `[Public | Private] Operator <op>(params) As RetType ... End Operator` for binary (`+`, `-`, `*`, `/`, `Mod`, `&`, `=`, `<>`, `<`, `>`, `<=`, `>=`, `And`, `Or`, `Xor`, `Shl`, `Shr`) and unary (`-`, `Not`) operators where at least one parameter is a `Structure` or `Union` (supports mixed struct/scalar overloads and contextual numeric literals like `v * 2.0`):
 
 ```vb
 Public Operator +(a, b As Vec3) As Vec3
@@ -120,7 +132,7 @@ End Operator
 ' Concatenation: & (supports multiline) or + on String/Pointer/Byte()
 ' Literal & literal folds at compile time; runtime concat allocates on heap (HeapFree when done)
 Dim banner As String = "VerBose " &
-  "v0.7.1"
+  "v0.11.0"
 
 Dim name As String = "world"
 Dim n As Integer = 3
@@ -157,7 +169,7 @@ For k = 1 To 5 Do
   sum = sum + k
 End For
 
-' Match expr With — works on integers, Enums, Booleans, floats, and Strings (null-safe)
+' Match expr With — works on integers, Enums, Booleans, floats, Strings (null-safe)
 Match cmd With
   Case 0 Then Printf("null\n")
   Case "start", "run" Then Printf("starting\n")
@@ -188,7 +200,40 @@ Label cleanup
 
 ---
 
-## 5. Functions, Subs & `ByRef`
+## 5. Deterministic `Defer` (v0.10.0)
+
+`Defer` registers a cleanup statement (or block) that runs in **LIFO order** on normal block exit, `Return`, `Break`, `Continue`, and outward `GoTo` — with `Return` expressions evaluated before the deferred cleanup runs:
+
+```vb
+Private Sub PushLog(v As Integer)
+  ' log v ...
+End Sub
+
+Private Sub RunLifoAndBlocks(flag As Boolean)
+  PushLog(1)
+  Defer PushLog(100)
+  Defer
+    PushLog(90)
+    PushLog(91)
+  End Defer
+  If flag Then
+    Defer PushLog(20)
+    Defer PushLog(21)
+  Else
+    Defer PushLog(30)
+  End If
+  ' On exit, deferred calls run in reverse order: 30 (or 21, 20), 91, 90, 100
+End Sub
+```
+
+Compile-time guarantees:
+
+- Escaping `Return` / `Break` / `Continue` / `GoTo` / `Label` inside a `Defer` block is rejected.
+- `GoTo` jumping across (out of) a `Defer` is rejected.
+
+---
+
+## 6. Functions, Subs & `ByRef`
 
 - `Function` returns a value; `Sub` returns `Nothing` (`void`).
 - Visibility: `Public`, `Private` (module-private), or omitted (internal linkage, visible to includers).
@@ -221,9 +266,34 @@ Dim px As Single = MakeShip(
 ).pos.x
 ```
 
+### Typed Function Pointers (`FuncPtr` / `SubPtr`, v0.10.0)
+
+`AddressOf(fn)` produces a strongly-typed `FuncPtr`/`SubPtr` — first-class, null-checkable, storable in variables, `Static`, struct fields, arrays, and generic call sites:
+
+```vb
+Private Function Square(x As Integer) As Integer
+  Return x * x
+End Function
+
+Private Sub DoPing()
+  ' ...
+End Sub
+
+Dim f As FuncPtr(x As Integer) As Integer = AddressOf(Square)
+Dim s As SubPtr() = AddressOf(DoPing)
+Dim v As Integer = f(6)          ' 36 — indirect call
+s()                              ' call the Sub
+```
+
+- Null checks: `IsNull(f)`, `f = 0`, `f <> 0`, `Boolean(f)`.
+- `Static` constant initialization: `Private Static gOp As FuncPtr(Integer) As Integer = AddressOf(Square)`.
+- Parameters support named/unnamed, grouped, `ByRef`, array/slice, struct, union, and nested `FuncPtr` types.
+- No implicit `Pointer` → `FuncPtr` conversion; `AddressOf(Async)` is rejected (use `Task(FuncPtr(...))` instead).
+- Works for generic inference and C FFI: `Declare Sub qsort(base As Pointer, nmemb As Long, size As Long, cmp As FuncPtr(a As Pointer, b As Pointer) As Integer)`.
+
 ---
 
-## 6. Structures, Enums & `With`
+## 7. Structures, Enums & `With`
 
 ### Enums
 
@@ -281,7 +351,96 @@ End With
 
 ---
 
-## 7. Arrays & Slices
+## 8. Tagged Unions / Sum Types (v0.9.0)
+
+Zero-GC inline tagged algebraic data types, lowered to an alignment-safe `i32` tag + largest payload (no pointers, no GC):
+
+```vb
+Union Shape
+  Case Point
+  Case Circle(radius As Double)
+  Case Rect(w, h As Double)
+  Case Moved(pos As Vec2, scale As Integer)
+End Union
+```
+
+Construction — qualified (`Shape.Circle(4.0)`) or unqualified (`Circle(2.0)`, `Point`):
+
+```vb
+Dim p As Shape = Shape.Point
+Dim c As Shape = Shape.Circle(4.0)
+Dim r As Shape = Shape.Rect(3.0, 5.0)
+```
+
+Exhaustive `Match` destructuring with scoped payload bindings, `_` wildcards, and `When` guards — **compile-time exhaustiveness checking** (every variant must be covered unless you use `Case _`):
+
+```vb
+Function ShapeArea(s As Shape) As Double
+  Match s With
+    Case Point Then Return 0.0
+    Case Circle(r) Then Return 3.0 * r * r
+    Case Rect(w, h) Then Return w * h
+    Case Moved(pos, sc) Then Return (pos.x + pos.y) * Double(sc)
+  End Match
+End Function
+
+Function ShapeKindScore(s As Shape) As Integer
+  Match s With
+    Case Shape.Point Then Return 1
+    Case Shape.Circle(_) Then Return 2
+    Case Shape.Rect(w, _) When w > 10.0 Then Return 30
+    Case Shape.Rect(_, _) Then Return 3
+    Case Shape.Moved(_, sc) When sc < 0 Then Return -1
+    Case _ Then Return 4
+  End Match
+End Function
+```
+
+`Operator` overloading, `Async`/`Await` return values, and generics all work on `Union` types. The standard library ships two generic unions in `std/result.vb`: `Option(Of T)` (`None` / `Some(v)`) and `Result(Of T, E)` (`Ok(v)` / `Err(e)`) for explicit optionality and error handling without sentinel codes.
+
+---
+
+## 9. Generics (v0.8.0)
+
+Brace-free VB.NET-style `(Of T, ...)` type parameters on `Structure`, `Union`, `Function`/`Sub` (including `Async`), and `Operator` overloads, with zero-overhead compile-time monomorphization (no boxing, no runtime dispatch):
+
+```vb
+Public Structure Box(Of T)
+  Dim value As T
+End Structure
+
+Public Structure Pair(Of A, B)
+  Dim first As A
+  Dim second As B
+End Structure
+
+Public Function Identity(Of T)(x As T) As T
+  Return x
+End Function
+
+Public Sub Swap(Of T)(ByRef a, b As T)
+  Dim tmp As T = a
+  a = b
+  b = tmp
+End Sub
+```
+
+```vb
+Dim bi As Box(Of Integer) With ( value = 42 )
+Dim bs As Box(Of Single) = Box(Of Single)(3.5)
+Dim p1 As Pair(Of Integer, Single) = Pair(Of Integer, Single)(10, 2.5)
+Dim nested As Pair(Of Pair(Of Integer, Byte), Single) = Pair(Of Pair(Of Integer, Byte), Single)(Pair(Of Integer, Byte)(100, Byte(7)), 1.5)
+Assert SizeOf(Box(Of Long)) = 8
+```
+
+- **Nested generics** work: `Box(Of Pair(Of A, B))`, `Option(Of Result(Of T, E))`, `Task(Box(Of T))`.
+- **Call-site type argument inference** is structural (functions, subs, struct constructors/`With` initializers, and generic operators).
+- `T(x)` rewrites to primitive cast/constructor; `SizeOf(T)`, `ArenaAlloc`, `HeapAlloc`, `PtrRead`/`PtrWrite`, and `AddressOf(Fn(Of T))` all work on generic types.
+- Recursion and cross-module `Private` isolation are supported.
+
+---
+
+## 10. Arrays & Slices
 
 Arrays use parentheses `()` everywhere (never `[]` or `{}`).
 
@@ -321,9 +480,11 @@ Assert Not IntSpanGet(subSp, 9, ByRef val)   ' OOB returns False cleanly
 HeapFree(buf)
 ```
 
+Generic `Span(Of T)` gives the same checked view over any type (`SpanFrom`, `SpanInBounds`, `SpanGet`, `SpanSet`, `SpanAt`, `SpanSub`).
+
 ---
 
-## 8. Memory Management (`Arena`, `Heap`, Raw Pointers & MMIO)
+## 11. Memory Management (`Arena`, `Heap`, Raw Pointers & MMIO)
 
 ### Deterministic Arena Allocator (Recommended)
 
@@ -373,7 +534,7 @@ Dim r As Integer = VolatileLoad(AddressOf(ready), Integer)
 
 ---
 
-## 9. Modules & C FFI
+## 12. Modules & C FFI
 
 ### Modules (`Include`)
 
@@ -395,7 +556,7 @@ Declare any other C function directly (variadic `...`, `ByRef` out-pointers, and
 ```vb
 Declare Function sqrt(x As Double) As Double
 Declare Function snprintf(buf As Pointer, sz As Long, fmt As Pointer, ...) As Integer
-Declare Sub qsort(base As Pointer, nmemb, size As Long, compar As Pointer)
+Declare Sub qsort(base As Pointer, nmemb, size As Long, cmp As Pointer)
 ```
 
 Pass C files and libraries directly on the CLI:
@@ -406,7 +567,7 @@ Pass C files and libraries directly on the CLI:
 
 ---
 
-## 10. Structured Concurrency (`Async` / `Await`)
+## 13. Structured Concurrency (`Async` / `Await`)
 
 `Async Function` returns `Task(T)`; `Async Sub` returns `Task`. Uses OS threads (`pthread`, auto-linked) on Linux/macOS/Windows and zero-dependency deferred thunks on bare-metal `arm-m`. `main` cannot be `Async`.
 
@@ -433,7 +594,46 @@ End Function
 
 ---
 
-## 11. Built-in Testing (`Test` / `Assert`)
+## 14. Hardware Atomics & `std/sync` (v0.11.0)
+
+`AtomicLoad` / `AtomicStore` / `AtomicAdd` / `AtomicSub` / `AtomicExchange` / `AtomicCas` / `AtomicFence` lower to LLVM `seq_cst` atomic operations on all targets, including bare-metal `arm-m`. Add/Sub/Exchange/Cas return the old value:
+
+```vb
+Dim n As Integer = 0
+AtomicStore(AddressOf(n), Integer, 10)
+Assert AtomicLoad(AddressOf(n), Integer) = 10
+Assert AtomicAdd(AddressOf(n), Integer, 5) = 10     ' returns old value
+AtomicSub(AddressOf(n), Integer, 8)
+Assert AtomicExchange(AddressOf(n), Integer, 100) = 10
+Assert AtomicCas(AddressOf(n), Integer, 100, 200)
+AtomicFence()
+```
+
+`std/sync.vb` builds pure-VerBose zero-GC synchronization on top of these builtins:
+
+```vb
+Include "std/sync.vb"
+
+Dim ai As AtomicInt = AtomicIntNew(0)
+Assert AtomicIntAdd(ByRef ai, 5) = 0               ' returns old value
+
+Dim lk As SpinLock = SpinLockNew()
+SpinLockAcquire(ByRef lk)
+' ... critical section ...
+SpinLockRelease(ByRef lk)
+
+Dim wg As WaitGroup = WgNew()
+WgAdd(ByRef wg, 2)
+' ... spawn work, WgDone(ByRef wg) per task ...
+WgWait(ByRef wg)
+```
+
+- Bare-metal safe: `AtomicInt`/`AtomicLong`, `SpinLock`, `RwSpinLock`, `Once` (`SubPtr()`), `WaitGroup`, `SpinBarrier`.
+- Hosted only (auto-links `-lpthread`): `Mutex`, `CondVar`.
+
+---
+
+## 15. Built-in Testing (`Test` / `Assert`)
 
 Test files do not need `main()`. Run with `./verbose test file.vb` or `./verbose test` (discovers `tests/test_*.vb` and `*_test.vb`).
 
@@ -450,19 +650,22 @@ In normal (non-test) executables, a failing `Assert` prints the line/message and
 
 ---
 
-## 12. Standard Library (`std/`)
+## 16. Standard Library (`std/`)
 
 All modules are pure VerBose, zero-GC, and Arena-backed:
 
-- **`std/strings.vb`**: `StrLen`, `StrCmp`, `StrEq`, `StrStartsWith`, `StrEndsWith`, `StrIndexOf`, `StrFind`, `StrCopy`, `StrSubstr`, `StrConcat`, `StrTrim`, `StrToUpper`, `StrToLower`, `StrToInt`, `IntToStr`, `StrView` (`StrViewFrom`, `StrViewEq`), `StrBuilder` (`SbNew`, `SbAppend`, `SbAppendChar`, `SbAppendInt`, `SbFinish`).
+- **`std/strings.vb`**: `StrLen`, `StrCmp`, `StrEq`, `StrStartsWith`, `StrEndsWith`, `StrIndexOf`, `StrFind`, `StrCopy`, `StrSubstr`, `StrConcat`, `StrConcat3`, `StrConcat4`, `StrJoin`, `StrRepeat`, `StrTrim`, `StrToUpper`, `StrToLower`, `StrToInt`, `IntToStr`, `LongToStr`, `HexToStr`, `DoubleToStr`, `BoolToStr`, `StrView` (`StrViewFrom`, `StrViewEq`), `StrBuilder` (`SbNew`, `SbAppend`, `SbAppendChar`, `SbAppendInt`, `SbAppendLong`, `SbAppendHex`, `SbAppendBool`, `SbAppendDouble`, `SbAppendLine`, `SbAppendSlice`, `SbFinish`, `SbReset`), and arena-based `{}` template formatting (`StrFmtArgs`, `StrFmt1`, `StrFmt2`, `StrFmt3` — escape literal braces with `{{`/`}}`).
 - **`std/math.vb`** (zero `-lm`): `MATH_PI`, `MATH_TAU`, `MATH_E`, `MATH_HALF_PI`, `MATH_EPS`; `MathAbsI/L/D`, `MathMinI/L/D`, `MathMaxI/L/D`, `MathClampI/L/D`, `MathSignI`, `MathGcd`, `MathLcm`, `MathPowI`, `MathIsqrt`, `MathFloor`, `MathCeil`, `MathRound`, `MathSqrt`, `MathSin`, `MathCos`, `MathTan`, `MathExp`, `MathLn`, `MathPow`, `MathLerp`, `MathNearlyEq`, `MathDegToRad`, `MathRadToDeg`.
-- **`std/collections.vb`**: `IntVec` (`IntVecNew/Push/Pop/Get/Set/Clear/Contains/Sort`), `PtrVec` (`PtrVecNew/Push/Pop/Get/Set/Clear`), `IntRing` (`IntRingNew/Push/Pop/Len/IsEmpty/IsFull`), `IntMap` (`IntMapNew/Put/Get/Has/Remove/Len`).
+- **`std/collections.vb`**: `IntVec` (`IntVecNew/Push/Pop/Get/Set/Clear/Contains/Sort`), `PtrVec` (`PtrVecNew/Push/Pop/Get/Set/Clear`), `IntRing` (`IntRingNew/Push/Pop/Len/IsEmpty/IsFull`), `IntMap` (`IntMapNew/Put/Get/Has/Remove/Len`), generic `Vec(Of T)` (`VecNew/Push/Pop/Get/Set/Clear`), and generic `Ring(Of T)` (`RingNew/Push/Pop/Len/IsEmpty/IsFull`).
 - **`std/io.vb`**: `IoBuf`, `IoReadFile`, `IoWriteFile`, `IoWriteText`, `IoAppendText`, `IoFileExists`, `IoFileSize`, `IoRemoveFile`, `IoPrint`, `IoPrintLn`, `IoReadLine`.
-- **`std/span.vb`** (zero libc): `ByteSpan`, `IntSpan`, `LongSpan`, `SingleSpan`, `PtrSpan` (`*SpanFrom`, `*SpanInBounds`, `*SpanGet`, `*SpanSet`, `*SpanAt`, `*SpanSub`) for explicit length-carried bounds-checked views over `HeapAlloc`/`ArenaAlloc`/`Static` buffers.
+- **`std/span.vb`** (zero libc): `ByteSpan`, `IntSpan`, `LongSpan`, `SingleSpan`, `PtrSpan` (`*SpanFrom`, `*SpanInBounds`, `*SpanGet`, `*SpanSet`, `*SpanAt`, `*SpanSub`), and generic `Span(Of T)` (`SpanFrom`, `SpanInBounds`, `SpanGet`, `SpanSet`, `SpanAt`, `SpanSub`) for explicit length-carried bounds-checked views over `HeapAlloc`/`ArenaAlloc`/`Static` buffers.
+- **`std/result.vb`** (zero libc): `Option(Of T)` (`OptNone`, `OptSome`, `OptIsSome`, `OptIsNone`, `OptUnwrapOr`, `OptUnwrap`) and `Result(Of T, E)` (`ResOk`, `ResErr`, `ResIsOk`, `ResIsErr`, `ResUnwrapOr`, `ResUnwrap`) — explicit optionality and error handling without sentinel codes.
+- **`std/json.vb`** (zero libc, RFC 8259): `JsonDoc`/`JsonNode` (`JsonParse`, `JsonParseWithCap`, `JsonIsValid`, `JsonIs*`, `JsonAs*`, `JsonLen`, `JsonFirst`, `JsonNext`, `JsonKey`, `JsonAt`, `JsonGet`, `JsonHas`, `JsonGet*`, `JsonNew*`, `JsonArrayPush`, `JsonObjectSet`, `JsonStringify`) plus `JsonWriter` (`JwNew`, `JwBeginObj`, `JwEndObj`, `JwBeginArr`, `JwEndArr`, `JwKey`, `JwNull`, `JwBool`, `JwInt`, `JwLong`, `JwDouble`, `JwString`, `JwStringBytes`, `JwRaw`, `JwField*`, `JwFinish`).
+- **`std/sync.vb`**: `AtomicInt`/`AtomicLong` (`New/Load/Store/Add/Sub/Exchange/Cas`), `SpinLock` (`SpinLockNew/TryAcquire/Acquire/Release`), `RwSpinLock` (`RwSpinNew/ReadLock/ReadUnlock/WriteLock/WriteUnlock`), `Once` (`OnceNew/OnceCall`), `WaitGroup` (`WgNew/WgAdd/WgDone/WgWait`), `SpinBarrier` (`BarrierNew/BarrierWait`), and hosted `Mutex`/`CondVar` (`MutexInit/MutexDestroy/MutexLock/MutexTryLock/MutexUnlock`, `CondInit/CondDestroy/CondWait/CondSignal/CondBroadcast`, auto-links `-lpthread`).
 
 ---
 
-## 13. Quick Gotchas Checklist (for Devs & Agents)
+## 17. Quick Gotchas Checklist (for Devs & Agents)
 
 1. **Case-sensitive keywords**: Write `Dim`, `Integer`, `End If`, `True`, `False` — not lowercase.
 2. **Strict stack-frame limit (`--max-stack`)**: `Dim` locals live strictly on the stack (never silently spilled to `malloc`); exceeding **`64 KB`** per function on hosted targets (or **`4 KB`** on `arm-m`) is a hard compile error — use `HeapAlloc`, `ArenaAlloc`, or `Static` for large buffers.
@@ -476,3 +679,7 @@ All modules are pure VerBose, zero-GC, and Arena-backed:
 10. **No `ElseIf`**: Use `Match With` as an `ElseIf` ladder (`Break` and `Continue` are supported inside `While` and `For` loops).
 11. **Explicit `Enum` values**: Every `Enum` member must specify `= <int>` (no auto-numbering).
 12. **Strict numeric ops**: Don't mix `Integer` and `Double` in one expression (`1 + 2.0` fails type-checking; use explicit casts like `Double(1) + 2.0` or `Single(i)`).
+13. **`Defer` is LIFO and escape-proof**: deferred cleanup runs on block exit, `Return`, `Break`, `Continue`, and outward `GoTo`; escaping `Return`/`Break`/`Continue`/`GoTo`/`Label` inside a `Defer` block, or `GoTo` crossing a `Defer`, is a compile error.
+14. **Tagged union exhaustiveness**: `Match` over a `Union` must cover every variant (or use `Case _`) — missing cases are compile-time errors. Unions are inline (i32 tag + max payload): no pointers, no GC.
+15. **Atomics need an explicit type**: `AtomicLoad(AddressOf(n), Integer)` — the type argument is always required; builtins emit `seq_cst` LLVM atomics (including bare-metal `arm-m`).
+16. **`-g` / `--debug` implies `-O0`**: emits DWARF debug metadata (`.vb` filenames & line numbers) and compiles with `clang -O0 -g` for GDB/LLDB — use only when debugging, not for release binaries.
