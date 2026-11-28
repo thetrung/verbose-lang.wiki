@@ -4,7 +4,24 @@ Welcome to the **VerBose-Lang** (`v0.11.0`) Wiki — documentation and quick-sta
 
 ## Start Here
 
-- **[Tutorial](Tutorial)** — Minimal, complete guide to VerBose-Lang syntax, types, primitive casts (`Single(x)`/`Integer(x)`), 64-bit & scientific-notation literals, `Break`/`Continue`, `Structure`/`Union` `Operator` overloading, `Match` (incl. union destructuring + exhaustiveness), `With`, `Defer`, `Arena`/`Heap`, generics (`Of T`), typed `FuncPtr`/`SubPtr`, raw pointers/MMIO, hardware atomics, C FFI, `Async`/`Await`, `Test`/`Assert`, `std/`, and gotchas.
+- **[Tutorial](Tutorial)** — Minimal, complete guide to VerBose-Lang. Sections:
+  - 1. Hello World & CLI
+  - 2. Types, Variables & Operators (incl. 64-bit/scientific literals, IEEE-754 float `<>`)
+  - 3. Strings & Interpolation
+  - 4. Control Flow & Pattern Matching
+  - 5. Deterministic `Defer`
+  - 6. Functions, Subs & `ByRef` (incl. typed `FuncPtr`/`SubPtr`)
+  - 7. Structures, Enums & `With`
+  - 8. Tagged Unions / Sum Types (incl. `Match` exhaustiveness)
+  - 9. Generics (`Of T`)
+  - 10. Arrays & Slices (incl. `std/span.vb`)
+  - 11. Memory Management (`Arena`, `Heap`, raw pointers & MMIO)
+  - 12. Modules & C FFI
+  - 13. Structured Concurrency (`Async`/`Await`)
+  - 14. Hardware Atomics & `std/sync`
+  - 15. Built-in Testing (`Test`/`Assert`)
+  - 16. Standard Library (`std/`)
+  - 17. Quick Gotchas Checklist
 
 ## Repository Docs
 
