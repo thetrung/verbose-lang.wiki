@@ -22,10 +22,12 @@ Welcome to the **VerBose-Lang** (`v0.18.3`) Wiki — documentation and quick-sta
   - [15. Built-in Testing](Tutorial#15-built-in-testing-test--assert) (`Test`/`Assert`)
   - [16. Standard Library](Tutorial#16-standard-library-std) (`std/`)
   - [17. Quick Gotchas Checklist](Tutorial#17-quick-gotchas-checklist-for-devs--agents)
+  - [18. Lesson Learned](Tutorial#18-lesson-learned)
 
 ## Repository Docs
 
 - [README.md](https://github.com/thetrung/verbose-lang/blob/main/README.md) — Overview, quick taste, installation, and ecosystem links
+- [LESSON.md](https://github.com/thetrung/verbose-lang/blob/main/LESSON.md) — Lessons learned from building & dogfooding the ecosystem repos
 - [CACHE.md](https://github.com/thetrung/verbose-lang/blob/main/CACHE.md) — Quick summary & exposed compiler/stdlib function reference
 - [FEATURES.md](https://github.com/thetrung/verbose-lang/blob/main/FEATURES.md) — Complete implemented feature catalog
 - [FLAGS.md](https://github.com/thetrung/verbose-lang/blob/main/FLAGS.md) — Compiler CLI flags & cross-compilation targets

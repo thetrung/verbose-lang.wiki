@@ -704,3 +704,16 @@ All modules are pure VerBose, zero-GC, and Arena-backed:
 17. **Signed↔unsigned never mixes implicitly** (v0.17.0): `Integer` and `UInt` (or any cross-tier pair) in one binary op is a type error — cast explicitly (`UInt(x)` / `Integer(x)`); only same-tier implicit conversion exists.
 18. **`Assert` needs a `Boolean`** (v0.18.0): bare integers are compile-time errors — write `x <> 0` / `x = 0`, never `Assert x`.
 19. **Single-line `If` binding**: a same-line trailing `End If` always binds to the single-line `If`; a next-line `End If` binds to it only when no block-form `If` is open — inside a block `If`, it closes that enclosing `If`.
+
+---
+
+## 18. Lesson Learned
+
+Building and dogfooding all 6 ecosystem repositories (`verbose-raylib`, `verbose.nvim`, `verbose-pkg`, `verbose-tui`, `verbose-openSKP`, `verbose-viewSKP`) from scratch revealed how much VerBose-Lang's intentional simplicity — and strict zero-magic discipline — accelerates real-world systems work:
+
+1. **Direct C ABI & Pure-VerBose System FFI**: `Structure` layout matches C verbatim (`12/12` `SizeOf(...) == sizeof(...)` checks matched Raylib 6.2 directly) and `verbose` forwards `.c`/`.a`/`-l`/`-I` flags straight to `clang`. Combined with `v0.7.1` built-in primitive casts (`Single(x)`, `Integer(x)`, `Byte(x)`, `Pointer(x)`), `AddressOf`, and `PtrRead`/`PtrWrite`/`PtrAdd`, we eliminated **every custom C shim** across `verbose-raylib`, `verbose-tui` (direct POSIX `termios`/`ioctl`/`poll`), and `verbose-viewSKP` — keeping C/C++ strictly to vendored third-party engines like OpenSKP.
+2. **Explicit, Predictable Memory Beats Hidden Magic**: Fixing real production issues in `verbose-viewSKP` drove `v0.7.2`–`v0.7.4`: hoisting all `alloca`s to LLVM `entry:` blocks eliminated stack growth in long-running loops, while strict compile-time `--max-stack` errors (`64 KB` hosted / `4 KB` `arm-m`, never silently spilling `Dim` to `malloc`), compile-time constant fixed-array OOB errors, opt-in `--bounds-check`, and zero-libc `std/span.vb` keep performance and failure modes 100% transparent.
+3. **`Arena` + Value `Structure`s + `With` + `Operator` Overloading**: Deterministic `Arena` allocation and value structs remove borrow-checker ceremony, header/source duplication, and GC-FFI coordination, while `v0.6.0`–`v0.7.x` ergonomics (`Match ... With`, `$"..."`, `With`, grouped `Dim`, `For ... Do`, `Break`/`Continue`, `Structure` `Operator` overloading, `Async`/`Await`) keep math-heavy 3D/raytracing and systems code compact and readable.
+4. **Regular, Line-Oriented Syntax & Built-in `Test`**: Unambiguous declarations made it straightforward to build a 100%-parsing Tree-sitter grammar, a zero-dependency in-process Neovim LSP, and a serverless multithreaded package manager (`vpm`), while built-in `Test ... End Test` + sub-second native compiles give native C speed with scripting-level iteration.
+
+Full notes live in [LESSON.md](https://github.com/thetrung/verbose-lang/blob/main/LESSON.md).
