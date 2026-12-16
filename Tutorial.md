@@ -1,6 +1,6 @@
 # VerBose-Lang Tutorial
 
-A fast, minimal guide to **VerBose-Lang** (`v0.11.0`) for developers and AI agents.
+A fast, minimal guide to **VerBose-Lang** (`v0.18.3`) for developers and AI agents.
 
 VerBose-Lang is a **brace-free**, **case-sensitive**, Visual Basic–inspired systems language compiled directly to LLVM IR (zero GC, native C ABI, 100% self-hosted).
 
@@ -50,6 +50,7 @@ End Function
 | Type | Width / Representation | Default Zero Value |
 | --- | --- | --- |
 | `Byte` / `Short` / `Integer` / `Long` | Signed `i8` / `i16` / `i32` / `i64` | `0` |
+| `UByte` / `UShort` / `UInt` / `ULong` | Unsigned `i8` / `i16` / `i32` / `i64` (v0.17.0) | `0` |
 | `Single` / `Double` | IEEE `float` / `double` | `0.0` |
 | `Boolean` | `i1` (`True` / `False`) | `False` |
 | `Pointer` / `String` | Opaque `ptr` (`String` is an alias for `Pointer`) | `null` (`0`) |
@@ -60,7 +61,7 @@ End Function
 
 ### Built-in Type Conversions
 
-Explicit scalar & pointer casts use the type keyword as a function call: `Byte(x)`, `Short(x)`, `Integer(x)`, `Long(x)`, `Single(x)`, `Double(x)`, `Boolean(x)`, `Pointer(x)`, `String(x)`:
+Explicit scalar & pointer casts use the type keyword as a function call: `Byte(x)`, `Short(x)`, `Integer(x)`, `Long(x)`, `UByte(x)`, `UShort(x)`, `UInt(x)`, `ULong(x)`, `Single(x)`, `Double(x)`, `Boolean(x)`, `Pointer(x)`, `String(x)`:
 
 ```vb
 Dim w As Integer = 1280, h As Integer = 720
@@ -126,13 +127,13 @@ End Operator
 
 ## 3. Strings & Interpolation
 
-`String` is an alias for `Pointer` (null-terminated C string). Escapes: `\n`, `\r`, `\t`, `\"`, `\\`, `\0`.
+`String` is an alias for `Pointer` (null-terminated C string). Escapes: `\n`, `\r`, `\t`, `\"`, `\\`, `\0`, plus `\uXXXX` BMP code-point escapes decoded to UTF-8 at compile time (v0.18.0; e.g. `\u00e9` → 2-byte UTF-8).
 
 ```vb
 ' Concatenation: & (supports multiline) or + on String/Pointer/Byte()
 ' Literal & literal folds at compile time; runtime concat allocates on heap (HeapFree when done)
 Dim banner As String = "VerBose " &
-  "v0.11.0"
+  "v0.18.3"
 
 Dim name As String = "world"
 Dim n As Integer = 3
@@ -157,15 +158,15 @@ Else
   Printf("non-positive\n")
 End If
 
-' While ... Do (Do is required)
+' While / For — the trailing Do is OPTIONAL since v0.18.0 (both forms parse)
 Dim i As Integer = 0
-While i < 3 Do
+While i < 3
   i = i + 1
 End While
 
-' For ... To ... Do (Do is required; bounds are inclusive; step is +1; k is auto-declared Integer)
+' For ... To ... (bounds are inclusive; step is +1; k is auto-declared Integer)
 Dim sum As Integer = 0
-For k = 1 To 5 Do
+For k = 1 To 5
   sum = sum + k
 End For
 
@@ -238,7 +239,7 @@ Compile-time guarantees:
 - `Function` returns a value; `Sub` returns `Nothing` (`void`).
 - Visibility: `Public`, `Private` (module-private), or omitted (internal linkage, visible to includers).
 - **Pass-by-value is default** (there is no `ByVal` keyword).
-- **`ByRef` is explicit at both declaration and call site.** In grouped params, `ByRef` applies to all names before `As`.
+- **`ByRef` binds implicitly at the call site** since v0.18.0: `foo(x)` binds a callee `ByRef x` parameter without repeating `ByRef` (explicit `foo(ByRef x)` stays legal; non-lvalues are rejected). In grouped params, `ByRef` applies to all names before `As`.
 
 ```vb
 Private Function Add(a, b As Integer) As Integer
@@ -251,9 +252,10 @@ Private Sub Swap(ByRef a, b As Integer)
   b = tmp
 End Sub
 
-' Call site must write ByRef explicitly:
+' Call site: ByRef is optional — the callee's ByRef params bind automatically
 Dim x = 1, y = 2 As Integer
-Swap(ByRef x, ByRef y)
+Swap(x, y)
+Swap(ByRef x, ByRef y)   ' explicit form still legal
 ```
 
 Multi-line call arguments and chained rvalue access work directly:
@@ -549,7 +551,7 @@ Include "math_utils.vb"
 
 ### Native C Interop (`Declare`)
 
-Built-in C functions available without `Declare`: `Printf`, `Malloc`, `Calloc`, `Realloc`, `Free`, `Fopen`, `Getc`, `Putc`.
+Built-in C functions available without `Declare`: `Printf`, `Malloc`, `Calloc`, `Realloc`, `Free`, `Fopen`, `Getc`, `Putc`, plus the stdio `FILE*` tier `Fclose`, `Fseek`, `Ftell`, `Fread`, `Fwrite`, `Remove`, `StrLen`, `GetEnv` (i64 size/offset slots auto-widen from plain integer literals; hosted targets only).
 
 Declare any other C function directly (variadic `...`, `ByRef` out-pointers, and ByVal C structs are lowered using the target's native C ABI):
 
@@ -557,6 +559,17 @@ Declare any other C function directly (variadic `...`, `ByRef` out-pointers, and
 Declare Function sqrt(x As Double) As Double
 Declare Function snprintf(buf As Pointer, sz As Long, fmt As Pointer, ...) As Integer
 Declare Sub qsort(base As Pointer, nmemb, size As Long, cmp As Pointer)
+```
+
+`Declare` sugar (v0.18.0): `Alias "c_sym"` after the name binds the VerBose name to any C symbol (emitted verbatim — bypasses Windows `popen`/`pclose` mangling); grouped `Declare Extern ... End Declare` blocks (up to 256 prototypes, mixed `Function`/`Sub`); and per-target C type aliases — `c_int`, `c_uint`, `c_char`, `c_long`, `c_size_t`, `c_ssize_t`, `c_void_ptr` — pure parse-time sugar (`c_long` is i64 on 64-bit Linux/macOS and i32 on Windows/arm-m; `c_size_t`/`c_ssize_t` follow pointer width):
+
+```vb
+Declare Function open Alias "open64"(path As Pointer, flags As Integer) As Integer
+
+Declare Extern
+  Function strlen(s As Pointer) As Long
+  Sub free(p As Pointer)
+End Declare
 ```
 
 Pass C files and libraries directly on the CLI:
@@ -646,7 +659,7 @@ Test "math basics"
 End Test
 ```
 
-In normal (non-test) executables, a failing `Assert` prints the line/message and exits with status `1`.
+In normal (non-test) executables, a failing `Assert` prints the line/message and exits with status `1`. The condition must be a `Boolean` expression since v0.18.0 — a bare integer is a compile-time error (write `x <> 0` / `x = 0` explicitly); there is no truthy-zero trap.
 
 ---
 
@@ -654,7 +667,7 @@ In normal (non-test) executables, a failing `Assert` prints the line/message and
 
 All modules are pure VerBose, zero-GC, and Arena-backed:
 
-- **`std/strings.vb`**: `StrLen`, `StrCmp`, `StrEq`, `StrStartsWith`, `StrEndsWith`, `StrIndexOf`, `StrFind`, `StrCopy`, `StrSubstr`, `StrConcat`, `StrConcat3`, `StrConcat4`, `StrJoin`, `StrRepeat`, `StrTrim`, `StrToUpper`, `StrToLower`, `StrToInt`, `IntToStr`, `LongToStr`, `HexToStr`, `DoubleToStr`, `BoolToStr`, `StrView` (`StrViewFrom`, `StrViewEq`), `StrBuilder` (`SbNew`, `SbAppend`, `SbAppendChar`, `SbAppendInt`, `SbAppendLong`, `SbAppendHex`, `SbAppendBool`, `SbAppendDouble`, `SbAppendLine`, `SbAppendSlice`, `SbFinish`, `SbReset`), and arena-based `{}` template formatting (`StrFmtArgs`, `StrFmt1`, `StrFmt2`, `StrFmt3` — escape literal braces with `{{`/`}}`).
+- **`std/strings.vb`**: `StrLen`, `StrCmp`, `StrEq`, `StrStartsWith`, `StrEndsWith`, `StrIndexOf`, `StrFind`, `StrCopy`, `StrSubstr`, `StrConcat`, `StrConcat3`, `StrConcat4`, `StrJoin`, `StrRepeat`, `StrTrim`, `StrToUpper`, `StrToLower`, `StrToInt`, `StrToDouble`, `IntToStr`, `LongToStr`, `HexToStr`, `DoubleToStr`, `BoolToStr`, `StrView` (`StrViewFrom`, `StrViewEq`), `StrBuilder` (`SbNew`, `SbAppend`, `SbAppendChar`, `SbAppendInt`, `SbAppendLong`, `SbAppendHex`, `SbAppendBool`, `SbAppendDouble`, `SbAppendLine`, `SbAppendSlice`, `SbFinish`, `SbReset`; v0.18.0 growable mode `SbGrowNew`/`SbEnsureCap` — auto-doubling appends over a private arena — plus unsigned appends `SbAppendUByte`/`SbAppendUShort`/`SbAppendUInt`/`SbAppendULong`), and arena-based `{}` template formatting (`StrFmtArgs`, `StrFmt1`, `StrFmt2`, `StrFmt3` — escape literal braces with `{{`/`}}`).
 - **`std/math.vb`** (zero `-lm`): `MATH_PI`, `MATH_TAU`, `MATH_E`, `MATH_HALF_PI`, `MATH_EPS`; `MathAbsI/L/D`, `MathMinI/L/D`, `MathMaxI/L/D`, `MathClampI/L/D`, `MathSignI`, `MathGcd`, `MathLcm`, `MathPowI`, `MathIsqrt`, `MathFloor`, `MathCeil`, `MathRound`, `MathSqrt`, `MathSin`, `MathCos`, `MathTan`, `MathExp`, `MathLn`, `MathPow`, `MathLerp`, `MathNearlyEq`, `MathDegToRad`, `MathRadToDeg`.
 - **`std/collections.vb`**: `IntVec` (`IntVecNew/Push/Pop/Get/Set/Clear/Contains/Sort`), `PtrVec` (`PtrVecNew/Push/Pop/Get/Set/Clear`), `IntRing` (`IntRingNew/Push/Pop/Len/IsEmpty/IsFull`), `IntMap` (`IntMapNew/Put/Get/Has/Remove/Len`), generic `Vec(Of T)` (`VecNew/Push/Pop/Get/Set/Clear`), and generic `Ring(Of T)` (`RingNew/Push/Pop/Len/IsEmpty/IsFull`).
 - **`std/io.vb`**: `IoBuf`, `IoReadFile`, `IoWriteFile`, `IoWriteText`, `IoAppendText`, `IoFileExists`, `IoFileSize`, `IoRemoveFile`, `IoPrint`, `IoPrintLn`, `IoReadLine`.
@@ -662,6 +675,11 @@ All modules are pure VerBose, zero-GC, and Arena-backed:
 - **`std/result.vb`** (zero libc): `Option(Of T)` (`OptNone`, `OptSome`, `OptIsSome`, `OptIsNone`, `OptUnwrapOr`, `OptUnwrap`) and `Result(Of T, E)` (`ResOk`, `ResErr`, `ResIsOk`, `ResIsErr`, `ResUnwrapOr`, `ResUnwrap`) — explicit optionality and error handling without sentinel codes.
 - **`std/json.vb`** (zero libc, RFC 8259): `JsonDoc`/`JsonNode` (`JsonParse`, `JsonParseWithCap`, `JsonIsValid`, `JsonIs*`, `JsonAs*`, `JsonLen`, `JsonFirst`, `JsonNext`, `JsonKey`, `JsonAt`, `JsonGet`, `JsonHas`, `JsonGet*`, `JsonNew*`, `JsonArrayPush`, `JsonObjectSet`, `JsonStringify`) plus `JsonWriter` (`JwNew`, `JwBeginObj`, `JwEndObj`, `JwBeginArr`, `JwEndArr`, `JwKey`, `JwNull`, `JwBool`, `JwInt`, `JwLong`, `JwDouble`, `JwString`, `JwStringBytes`, `JwRaw`, `JwField*`, `JwFinish`).
 - **`std/sync.vb`**: `AtomicInt`/`AtomicLong` (`New/Load/Store/Add/Sub/Exchange/Cas`), `SpinLock` (`SpinLockNew/TryAcquire/Acquire/Release`), `RwSpinLock` (`RwSpinNew/ReadLock/ReadUnlock/WriteLock/WriteUnlock`), `Once` (`OnceNew/OnceCall`), `WaitGroup` (`WgNew/WgAdd/WgDone/WgWait`), `SpinBarrier` (`BarrierNew/BarrierWait`), and hosted `Mutex`/`CondVar` (`MutexInit/MutexDestroy/MutexLock/MutexTryLock/MutexUnlock`, `CondInit/CondDestroy/CondWait/CondSignal/CondBroadcast`, auto-links `-lpthread`).
+- **`std/bignum.vb`** (zero libc, bare-metal safe): fixed-capacity 512-bit signed `BigNum` (sign-magnitude value struct: 16 × u32 limbs + count + sign, copies by value) — `BnZero`, `BnFromLong`/`BnFromULong`/`BnFromString`, `BnAdd`/`BnSub`/`BnMul`/`BnDiv`/`BnMod` (truncating toward zero, remainder takes the dividend's sign), `BnDivMod`, `BnCmp`, `BnToString` into a caller buffer (`-1` when too small), and full operator overloads (`+`, `-`, unary `-`, `*`, `/`, `Mod`, `=`, `<>`, `<`, `>`, `<=`, `>=`). Documented limits: results wrap at 512 bits, division by zero returns 0.
+- **`std/env.vb`** (hosted only): `GetEnv` (Null when absent), `HasEnv`, `SetEnv`, `UnsetEnv` — thin safe layer over libc `getenv`/`setenv`/`unsetenv`.
+- **`std/time.vb`** (hosted only): `TimeNow`, `TimeBreakdown`, `StrfTime`, `TimeStamp`, `TimeStampNow`, `TimeMonoMs`, `TimeSleepUs` — thin safe layer over libc `time`/`localtime_r`/`gmtime_r`/`strftime`/`clock_gettime`/`usleep`.
+- **`std/process.vb`** (hosted only): `ProcSpawn`, `ProcRun`, `ProcExited`, `ProcExitCode`, `ProcSignaled`, `ProcTermSig`, `ProcAccess`, `ProcChdir`, `ProcGetPid`, `ProcGetCwd` — POSIX `fork`/`execvp`/`waitpid` primitives with wait-status decoding.
+- **`std/threads.vb`** (hosted only): `ThreadSpawn`, `ThreadJoin`, `ThreadDetach`, `ThreadSelf`, `ThreadIsSelf` — pthread FFI wrappers (auto-links `-lpthread`).
 
 ---
 
@@ -671,8 +689,8 @@ All modules are pure VerBose, zero-GC, and Arena-backed:
 2. **Strict stack-frame limit (`--max-stack`)**: `Dim` locals live strictly on the stack (never silently spilled to `malloc`); exceeding **`64 KB`** per function on hosted targets (or **`4 KB`** on `arm-m`) is a hard compile error — use `HeapAlloc`, `ArenaAlloc`, or `Static` for large buffers.
 3. **Array bounds safety (`--bounds-check` & `std/span.vb`)**: Constant OOB indices on fixed arrays (`a(-1)`, `a(N)`) are always compile-time errors; runtime bounds checks on fixed arrays are explicit opt-in via `--bounds-check` (zero hidden overhead by default); use `std/span.vb` for checked views over heap/arena memory.
 4. **No `ByVal` keyword**: Pass-by-value is the default; `ByVal` is a parse error.
-5. **`ByRef` on both sides**: Both callee (`Sub F(ByRef x As Integer)`) and caller (`F(ByRef v)`) require `ByRef` (including `Arena*` builtins!).
-6. **`Do` is mandatory** on both `While cond Do` and `For i = a To b Do`.
+5. **`ByRef` binds implicitly at the call site** (v0.18.0): the callee declares `ByRef` (`Sub F(ByRef x As Integer)`); the caller may write `F(v)` or `F(ByRef v)` — non-lvalues are rejected. `Arena*` builtins still require their `ByRef` args to be lvalues.
+6. **`Do` is optional** (v0.18.0): `While cond` and `For i = a To b` parse without the trailing `Do` (both forms stay legal).
 7. **No `{}` or `[]`**: Use `()` for array types, indexing, literals, and `With ( ... )`.
 8. **String equality**: Never use `s1 = s2` for text equality (that compares pointers); use `StrEq(s1, s2)` or `Match s With`.
 9. **Memory ownership**: Runtime `&`/`+` string concat and `$"..."` interpolation allocate via `calloc` — prefer `std/strings.vb` + `Arena` in hot loops, or call `HeapFree`.
@@ -683,3 +701,6 @@ All modules are pure VerBose, zero-GC, and Arena-backed:
 14. **Tagged union exhaustiveness**: `Match` over a `Union` must cover every variant (or use `Case _`) — missing cases are compile-time errors. Unions are inline (i32 tag + max payload): no pointers, no GC.
 15. **Atomics need an explicit type**: `AtomicLoad(AddressOf(n), Integer)` — the type argument is always required; builtins emit `seq_cst` LLVM atomics (including bare-metal `arm-m`).
 16. **`-g` / `--debug` implies `-O0`**: emits DWARF debug metadata (`.vb` filenames & line numbers) and compiles with `clang -O0 -g` for GDB/LLDB — use only when debugging, not for release binaries.
+17. **Signed↔unsigned never mixes implicitly** (v0.17.0): `Integer` and `UInt` (or any cross-tier pair) in one binary op is a type error — cast explicitly (`UInt(x)` / `Integer(x)`); only same-tier implicit conversion exists.
+18. **`Assert` needs a `Boolean`** (v0.18.0): bare integers are compile-time errors — write `x <> 0` / `x = 0`, never `Assert x`.
+19. **Single-line `If` binding**: a same-line trailing `End If` always binds to the single-line `If`; a next-line `End If` binds to it only when no block-form `If` is open — inside a block `If`, it closes that enclosing `If`.

@@ -1,6 +1,6 @@
 # VerBose-Lang Wiki
 
-Welcome to the **VerBose-Lang** (`v0.11.0`) Wiki — documentation and quick-start guides for developers and AI agents.
+Welcome to the **VerBose-Lang** (`v0.18.3`) Wiki — documentation and quick-start guides for developers and AI agents.
 
 ## Start Here
 
