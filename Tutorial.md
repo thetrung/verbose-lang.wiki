@@ -572,6 +572,19 @@ Declare Extern
 End Declare
 ```
 
+v0.18.3 codegen tag: `@not-tail-call` prefixes any prototype (single `Declare` or inside `Declare Extern`). Every call to a tagged prototype gets a volatile store/load round-trip of its result, so clang -O2 cannot fold the call into a tail call — this matters because tail calls into variadic libc functions (`open()`) miscompile on arm64 Darwin at -O2:
+
+```vb
+Declare @not-tail-call Function open(path As Pointer, flags As Integer, mode As Integer) As Integer
+
+Declare Extern
+  @not-tail-call Function read(fd As Integer, buf As Pointer, count As Long) As Long
+  Function close(fd As Integer) As Integer
+End Declare
+```
+
+The barrier covers scalar results (void and aggregate returns carry no scalar to round-trip); tagged prototypes are in practice scalar libc calls. `std/io.vb` tags its fd-level declares (`open`/`close`/`read`/`write`/`lseek`/`poll`).
+
 Pass C files and libraries directly on the CLI:
 
 ```bash
