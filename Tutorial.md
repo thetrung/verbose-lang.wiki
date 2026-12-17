@@ -585,6 +585,17 @@ End Declare
 
 The barrier covers scalar results (void and aggregate returns carry no scalar to round-trip); tagged prototypes are in practice scalar libc calls. `std/io.vb` does NOT tag its fd-level declares — the fdio arm64-Darwin failure turned out to be the non-variadic `open()` prototype, not tail calls.
 
+v0.18.4: duplicate prototypes bound to the same C symbol must agree — two `Declare`s (same name or same `Alias`) that differ in return type, parameter list, or variadic-ness are a hard compile error (`Semantic Type Error: conflicting Declare prototypes ...`). Previously the first declaration silently won, so include order alone decided which signature your calls compiled against. Restating an identical prototype across modules stays legal — that is the normal shared-FFI-header pattern:
+
+```vb
+' legal: identical prototypes in two modules
+Declare Function open(path As Pointer, flags As Integer, ...) As Integer
+
+' compile error: same C symbol, conflicting signatures
+Declare Function strlen(s As Pointer) As Long
+Declare Function slen Alias "strlen"(s As Pointer) As Integer
+```
+
 Pass C files and libraries directly on the CLI:
 
 ```bash
